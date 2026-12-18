@@ -203,7 +203,14 @@ export function createFakeDropbox(options = {}) {
     const pathname = url.pathname;
     const method = pathname.replace(/^\/2\//, "").replace(/^\//, "");
     const apiArg = headerValue(init.headers, "Dropbox-API-Arg");
-    const args = apiArg ? JSON.parse(apiArg) : init.body && typeof init.body === "string" ? JSON.parse(init.body) : {};
+    const args =
+      pathname === "/oauth2/token"
+        ? {}
+        : apiArg
+          ? JSON.parse(apiArg)
+          : init.body && typeof init.body === "string"
+            ? JSON.parse(init.body)
+            : {};
     const body = init.body && typeof init.body !== "string" ? Buffer.from(init.body) : null;
 
     calls.push({
