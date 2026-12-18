@@ -345,8 +345,61 @@ export type DropboxHealth = {
   authenticated: boolean;
   archiveRootReachable: boolean | null;
   error?: string;
+  diagnostic?: {
+    stage: "oauth_refresh";
+    httpStatus: number | null;
+    errorCode: string;
+  };
 };
 let healthCache: HealthCache | null = null;
+
+/**
+ * Extracts only a small allowlist of non-secret OAuth diagnostics.
+ * Never return raw SDK errors, messages, response bodies, headers, or URLs:
+ * they may contain credential material.
+ */
+function safeOAuthDiagnostic(error: unknown): NonNullable<DropboxHealth["diagnostic"]> {
+  const root = (error && typeof error === "object" ? error : {}) as Record<string, unknown>;
+  const response =
+    root.response && typeof root.response === "object"
+      ? (root.response as Record<string, unknown>)
+      : {};
+  const payload =
+    root.error && typeof root.error === "object"
+      ? (root.error as Record<string, unknown>)
+      : {};
+  const statusCandidate = [root.status, root.statusCode, response.status].find(
+    (value) => typeof value === "number" && Number.isInteger(value) && value >= 100 && value <= 599,
+  );
+  const rawCode = [
+    root.code,
+    root.error,
+    payload.error,
+    payload.error_summary,
+    response.error,
+  ].find((value) => typeof value === "string");
+  const allowedCodes = new Set([
+    "invalid_grant",
+    "invalid_client",
+    "unauthorized_client",
+    "unsupported_grant_type",
+    "invalid_request",
+    "missing_scope",
+    "access_denied",
+    "rate_limit",
+    "ECONNRESET",
+    "ECONNREFUSED",
+    "ENOTFOUND",
+    "ETIMEDOUT",
+    "EAI_AGAIN",
+  ]);
+  const candidate = typeof rawCode === "string" ? rawCode.trim() : "";
+  return {
+    stage: "oauth_refresh",
+    httpStatus: typeof statusCandidate === "number" ? statusCandidate : null,
+    errorCode: allowedCodes.has(candidate) ? candidate : "unknown",
+  };
+}
 
 /**
  * Lightweight liveness probe: refresh a token, then confirm the archive root is
@@ -365,8 +418,17 @@ export async function checkDropboxHealth(options: { force?: boolean } = {}): Pro
     if (!auth) throw new DropboxNotConfiguredError();
     await auth.checkAndRefreshAccessToken();
     value = { configured: true, authenticated: Boolean(auth.getAccessToken()), archiveRootReachable: null };
-  } catch {
-    value = { configured: true, authenticated: false, archiveRootReachable: null, error: "Dropbox authentication failed." };
+  } catch (error) {
+    const diagnostic = safeOAuthDiagnostic(error);
+    // Deliberately log only the allowlisted diagnostic, never the raw exception.
+    console.warn("[dropbox-health] OAuth refresh failed", diagnostic);
+    value = {
+      configured: true,
+      authenticated: false,
+      archiveRootReachable: null,
+      error: "Dropbox authentication failed.",
+      diagnostic,
+    };
     healthCache = { expires: Date.now() + 15_000, value };
     return value;
   }
