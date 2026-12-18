@@ -1,18 +1,23 @@
 {
   "name": "arkana-childhood-archive",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "verify": "npm run lint && npm run typecheck && npm run test",
+    "test:e2e": "node tests/e2e/smoke.mjs"
   },
   "dependencies": {
+    "dropbox": "^10.34.0",
     "next": "15.5.9",
     "react": "19.1.0",
-    "react-dom": "19.1.0",
-    "dropbox": "^10.34.0"
+    "react-dom": "19.1.0"
   },
   "devDependencies": {
     "@types/node": "^22",
@@ -20,6 +25,10 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "15.5.9",
-    "typescript": "^5.7"
+    "typescript": "^5.7",
+    "vitest": "^3.2.7"
+  },
+  "engines": {
+    "node": ">=20.9.0"
   }
 }
