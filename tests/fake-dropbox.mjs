@@ -206,13 +206,21 @@ export function createFakeDropbox(options = {}) {
     const args = apiArg ? JSON.parse(apiArg) : init.body && typeof init.body === "string" ? JSON.parse(init.body) : {};
     const body = init.body && typeof init.body !== "string" ? Buffer.from(init.body) : null;
 
-    calls.push({ method: method || pathname, path: args.path ?? args.commit?.path ?? null });
+    calls.push({
+      method: method || pathname,
+      path: args.path ?? args.commit?.path ?? null,
+      contentType: headerValue(init.headers, "content-type"),
+    });
 
     if (pathname === "/oauth2/token") {
-      const payload = typeof init.body === "string" ? JSON.parse(init.body) : {};
+      const payload =
+        typeof init.body === "string"
+          ? Object.fromEntries(new URLSearchParams(init.body).entries())
+          : {};
       if (
         !credentialsValid ||
         forceAuthFailure ||
+        headerValue(init.headers, "content-type") !== "application/x-www-form-urlencoded" ||
         payload.grant_type !== "refresh_token" ||
         payload.client_id !== credentials.clientId ||
         payload.refresh_token !== credentials.refreshToken ||
