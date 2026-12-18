@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { Dropbox } from "@dropbox/dropbox";
+import { Dropbox } from "dropbox";
 import { hasFamilySession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
