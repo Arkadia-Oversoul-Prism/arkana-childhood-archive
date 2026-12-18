@@ -41,6 +41,7 @@ export async function GET(request: Request) {
       archiveRoot: archiveRoot(),
       missingEnvironmentVariables: missingDropboxEnv(),
       error: dropbox.error ?? null,
+      diagnostic: dropbox.diagnostic ?? null,
     },
   };
 
