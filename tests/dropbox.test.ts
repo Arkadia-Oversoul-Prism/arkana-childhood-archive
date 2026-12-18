@@ -29,6 +29,7 @@ describe("Dropbox authentication", () => {
     await listFolder(PHOTOS, { useCache: false });
     const tokenCalls = harness.fake.calls.filter((call) => call.method === "oauth2/token");
     expect(tokenCalls).toHaveLength(1);
+    expect(tokenCalls[0].contentType).toBe("application/x-www-form-urlencoded");
   });
 
   it("reports a healthy, authenticated, reachable archive", async () => {
