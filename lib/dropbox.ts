@@ -66,7 +66,7 @@ const sdkFetch: typeof fetch = (input, init) => {
       init.body instanceof URLSearchParams
         ? init.body
         : new URLSearchParams(
-            Object.entries(init.body as Record<string, unknown>)
+            Object.entries(init.body as unknown as Record<string, unknown>)
               .filter(([, value]) => value !== undefined && value !== null)
               .map(([key, value]) => [key, String(value)]),
           );
