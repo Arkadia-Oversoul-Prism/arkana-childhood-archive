@@ -53,10 +53,27 @@ function isRawBody(body: unknown): boolean {
 }
 
 /**
- * The SDK hands plain objects to fetch for token requests. Native fetch would
- * stringify those to "[object Object]", so encode them as JSON first.
+ * Dropbox's OAuth token endpoint requires application/x-www-form-urlencoded.
+ * The SDK supplies token parameters as a plain object when dataOnBody is true;
+ * encode only that endpoint as form data. Dropbox API RPC endpoints continue
+ * to receive JSON bodies.
  */
 const sdkFetch: typeof fetch = (input, init) => {
+  const requestUrl =
+    typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  if (requestUrl && new URL(requestUrl).pathname === "/oauth2/token" && init?.body != null) {
+    const params =
+      init.body instanceof URLSearchParams
+        ? init.body
+        : new URLSearchParams(
+            Object.entries(init.body as Record<string, unknown>)
+              .filter(([, value]) => value !== undefined && value !== null)
+              .map(([key, value]) => [key, String(value)]),
+          );
+    const headers = new Headers(init.headers);
+    headers.set("content-type", "application/x-www-form-urlencoded");
+    return globalThis.fetch(input, { ...init, headers, body: params.toString() });
+  }
   if (init && init.body != null && !isRawBody(init.body)) {
     return globalThis.fetch(input, { ...init, body: JSON.stringify(init.body) });
   }
