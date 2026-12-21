@@ -1576,6 +1576,16 @@ a {
   font-size: 30px;
 }
 
+.lb-error .button.ghost {
+  color: var(--paper);
+  border-color: rgba(243, 235, 221, 0.35);
+}
+
+.lb-error .button.ghost:hover {
+  background: rgba(243, 235, 221, 0.1);
+  border-color: var(--paper);
+}
+
 .lb-audio {
   display: grid;
   justify-items: center;
