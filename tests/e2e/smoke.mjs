@@ -125,13 +125,56 @@ async function main() {
   await check("existing photographs and videos appear in the gallery", async () => {
     const { status, json } = await call("/api/media");
     assert(status === 200, `expected 200, got ${status}`);
-    assert(json.items.length === 4, `expected 4 items, got ${json.items.length}`);
-    assert(json.counts.image === 2, `expected 2 images, got ${json.counts.image}`);
+    assert(json.items.length === 8, `expected 8 items, got ${json.items.length}`);
+    assert(json.counts.image === 6, `expected 6 images, got ${json.counts.image}`);
     assert(json.counts.video === 1, `expected 1 video, got ${json.counts.video}`);
     assert(json.counts.audio === 1, `expected 1 audio, got ${json.counts.audio}`);
     const names = json.items.map((item) => item.name);
     assert(names.includes("2024-05-02-first-smile.jpg"), "seeded photograph missing");
     assert(names.includes("2024-07-04-first-steps.mp4"), "seeded video missing");
+  });
+
+  await check("Dropbox-generated thumbnails are served privately", async () => {
+    const response = await fetch(
+      `${BASE}/api/media/thumbnail?path=${encodeURIComponent(PHOTO)}&size=w256h256`,
+      { headers: cookie ? { Cookie: cookie } : {} },
+    );
+    assert(response.status === 200, `expected 200, got ${response.status}`);
+    assert((response.headers.get("content-type") ?? "").startsWith("image/jpeg"), "thumbnail is not a JPEG");
+    const bytes = Buffer.from(await response.arrayBuffer());
+    assert(bytes[0] === 0xff && bytes[1] === 0xd8, "thumbnail bytes are not an image");
+
+    const recordFolder = await call(
+      `/api/media/thumbnail?path=${encodeURIComponent(`${ROOT}/05_DAILY_MEMORIES/x.jpg`)}`,
+    );
+    assert(recordFolder.status === 404, `expected 404 for a record folder, got ${recordFolder.status}`);
+  });
+
+  await check("the redesigned archive pages render for the family", async () => {
+    const pages = [
+      ["/gallery", "Memory gallery"],
+      ["/films", "Sounds"],
+      ["/timeline", "Growing up"],
+      ["/milestones", "First steps"],
+      ["/family", "Mama"],
+      ["/letters", "For your eighteenth birthday"],
+      ["/archive", "Archive health"],
+      ["/upload", "Bring a memory in"],
+    ];
+    for (const [path, marker] of pages) {
+      const { status, text } = await call(path);
+      assert(status === 200, `${path} returned ${status}, expected 200`);
+      assert(text.includes(marker), `${path} did not include “${marker}”`);
+      assert(!text.includes("Family access phrase"), `${path} rendered the login gate for a signed-in session`);
+    }
+    const memories = await call("/memories");
+    assert(memories.status === 200, `/memories returned ${memories.status}, expected 200`);
+    assert(!memories.text.includes("Family access phrase"), "/memories rendered the login gate");
+  });
+
+  await check("the thumbnail endpoint refuses an unauthenticated caller", async () => {
+    const response = await fetch(`${BASE}/api/media/thumbnail?path=${encodeURIComponent(PHOTO)}`);
+    assert(response.status === 401, `expected 401, got ${response.status}`);
   });
 
   await check("temporary viewing links are minted server-side", async () => {
@@ -185,7 +228,7 @@ async function main() {
     assert(json.item?.path === `${ROOT}/02_PHOTOGRAPHS/e2e-new-photo.jpg`.toLowerCase(), "wrong canonical path");
 
     const listing = await call("/api/media");
-    assert(listing.json.items.length === 5, `expected 5 items after upload, got ${listing.json.items.length}`);
+    assert(listing.json.items.length === 9, `expected 9 items after upload, got ${listing.json.items.length}`);
   });
 
   await check("uploads are validated by folder and extension", async () => {

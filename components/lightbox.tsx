@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeftIcon, ChevronRightIcon, CloseIcon } from "@/components/icons";
-import { formatBytes, formatDate, type MediaItem } from "@/lib/shared";
+import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, ExternalIcon } from "@/components/icons";
+import { VIDEO_POSTER } from "@/components/media-card";
+import { formatBytes, formatDate, mediaDate, type MediaItem } from "@/lib/shared";
 
 type Props = {
   items: MediaItem[];
@@ -13,10 +14,18 @@ type Props = {
   onIndexChange: (index: number) => void;
 };
 
+function kindLabel(kind: MediaItem["kind"]): string {
+  if (kind === "image") return "Photograph";
+  if (kind === "video") return "Moving memory";
+  if (kind === "audio") return "Sound";
+  return "Document";
+}
+
 export function Lightbox({ items, index, links, requestLink, onClose, onIndexChange }: Props) {
   const item = items[index];
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const touchStart = useRef<number | null>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
 
   const url = item ? links[item.path] ?? null : null;
 
@@ -44,23 +53,27 @@ export function Lightbox({ items, index, links, requestLink, onClose, onIndexCha
   }, [index, items.length, onClose, onIndexChange]);
 
   useEffect(() => {
-    const previous = document.body.style.overflow;
+    const previousOverflow = document.body.style.overflow;
+    const previousFocus = document.activeElement as HTMLElement | null;
     document.body.style.overflow = "hidden";
+    closeRef.current?.focus();
     return () => {
-      document.body.style.overflow = previous;
+      document.body.style.overflow = previousOverflow;
+      previousFocus?.focus?.();
     };
   }, []);
 
   if (!item) return null;
 
   const resolved = url ?? links[item.path] ?? null;
+  const dated = mediaDate(item);
 
   return (
     <div
       className="lightbox"
       role="dialog"
       aria-modal="true"
-      aria-label={`${item.name}. ${item.kind}.`}
+      aria-label={`${item.name}. ${kindLabel(item.kind)}.`}
       onTouchStart={(event) => {
         touchStart.current = event.touches[0]?.clientX ?? null;
       }}
@@ -74,71 +87,101 @@ export function Lightbox({ items, index, links, requestLink, onClose, onIndexCha
         if (delta < 0 && index < items.length - 1) onIndexChange(index + 1);
       }}
     >
-      <div className="lightbox-top">
-        <div className="lightbox-title">
+      <div className="lb-top">
+        <div className="lb-title">
           <strong>{item.name}</strong>
           <span>
-            {item.kind === "image" ? "Photograph" : item.kind === "video" ? "Moving memory" : item.kind === "audio" ? "Sound" : "Document"}
+            {kindLabel(item.kind)}
             {items.length > 1 ? ` · ${index + 1} of ${items.length}` : ""}
           </span>
         </div>
-        <button className="lightbox-close" type="button" onClick={onClose} aria-label="Close viewer">
+        <button ref={closeRef} className="lb-close" type="button" onClick={onClose} aria-label="Close viewer">
           <CloseIcon size={18} />
         </button>
       </div>
 
-      <div className="lightbox-stage">
+      <div className="lb-stage">
         {index > 0 ? (
-          <button className="lightbox-nav prev" type="button" onClick={() => onIndexChange(index - 1)} aria-label="Previous">
-            <ChevronLeftIcon size={18} />
+          <button className="lb-nav prev" type="button" onClick={() => onIndexChange(index - 1)} aria-label="Previous">
+            <ChevronLeftIcon size={20} />
           </button>
         ) : null}
 
-        {status === "loading" && !resolved ? <p className="state" style={{ color: "rgba(244,236,221,.6)" }}>Opening…</p> : null}
-
-        {resolved && item.kind === "image" ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={resolved} alt={item.name} onError={() => setStatus("error")} />
-        ) : null}
-
-        {resolved && item.kind === "video" ? (
-          <video key={resolved} src={resolved} controls autoPlay playsInline preload="metadata" />
-        ) : null}
-
-        {resolved && item.kind === "audio" ? (
-          <div className="lightbox-audio">
-            <div className="glyph" aria-hidden="true">♪</div>
-            <p style={{ fontFamily: "var(--serif)", fontSize: 18, margin: "10px 0 0" }}>{item.name}</p>
-            <audio key={resolved} src={resolved} controls autoPlay />
-          </div>
-        ) : null}
-
-        {resolved && item.kind === "document" ? (
-          <div className="lightbox-audio">
-            <div className="glyph" aria-hidden="true">✳</div>
-            <p style={{ margin: "10px 0 18px" }}>This file is stored in Dropbox.</p>
-            <a className="button ghost" href={resolved} target="_blank" rel="noreferrer noopener">
-              Open {item.name}
-            </a>
-          </div>
-        ) : null}
-
         {status === "error" ? (
-          <p className="state" style={{ color: "rgba(244,236,221,.75)" }}>
-            This file could not be opened. The original is still safe in Dropbox.
-          </p>
-        ) : null}
+          <div className="lb-error">
+            <div className="glyph" aria-hidden="true">❧</div>
+            <p className="lb-message">
+              This file could not be opened here. The original is still safe in Dropbox.
+            </p>
+            {resolved ? (
+              <a className="button ghost" href={resolved} target="_blank" rel="noreferrer noopener">
+                <ExternalIcon size={15} />
+                Open the original
+              </a>
+            ) : null}
+          </div>
+        ) : (
+          <>
+            {status === "loading" && !resolved ? (
+              <p className="lb-message">Opening from the family Dropbox…</p>
+            ) : null}
+
+            {resolved && item.kind === "image" ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={resolved}
+                alt={item.name}
+                onLoad={() => setStatus("ready")}
+                onError={() => setStatus("error")}
+              />
+            ) : null}
+
+            {resolved && item.kind === "video" ? (
+              <video
+                key={resolved}
+                src={resolved}
+                poster={VIDEO_POSTER}
+                controls
+                autoPlay
+                playsInline
+                preload="metadata"
+                onError={() => setStatus("error")}
+              />
+            ) : null}
+
+            {resolved && item.kind === "audio" ? (
+              <div className="lb-audio">
+                <div className="glyph" aria-hidden="true">♪</div>
+                <p className="serif" style={{ fontSize: 18, margin: 0 }}>{item.name}</p>
+                <audio key={resolved} src={resolved} controls autoPlay onError={() => setStatus("error")} />
+              </div>
+            ) : null}
+
+            {resolved && item.kind === "document" ? (
+              <div className="lb-audio">
+                <div className="glyph" aria-hidden="true">❧</div>
+                <p className="lb-message">This document is kept safely in Dropbox. Open the original to read it.</p>
+                <a className="button ghost" href={resolved} target="_blank" rel="noreferrer noopener">
+                  <ExternalIcon size={15} />
+                  Open {item.name}
+                </a>
+              </div>
+            ) : null}
+          </>
+        )}
 
         {index < items.length - 1 ? (
-          <button className="lightbox-nav next" type="button" onClick={() => onIndexChange(index + 1)} aria-label="Next">
-            <ChevronRightIcon size={18} />
+          <button className="lb-nav next" type="button" onClick={() => onIndexChange(index + 1)} aria-label="Next">
+            <ChevronRightIcon size={20} />
           </button>
         ) : null}
       </div>
 
-      <div className="lightbox-foot">
+      <div className="lb-foot">
         <span>
-          {[formatDate(item.modified), formatBytes(item.size)].filter(Boolean).join(" · ") || "Stored in Dropbox"}
+          {[dated ? formatDate(dated) : "", formatBytes(item.size), item.folder ?? ""]
+            .filter(Boolean)
+            .join(" · ") || "Stored in Dropbox"}
         </span>
         {resolved ? (
           <a href={resolved} target="_blank" rel="noreferrer noopener">

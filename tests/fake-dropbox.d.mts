@@ -11,7 +11,7 @@ export type FakeNode = {
 export type FakeDropbox = {
   root: string;
   fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
-  calls: { method: string; path: string | null }[];
+  calls: { method: string; path: string | null; contentType?: string | null }[];
   nodes: Map<string, FakeNode>;
   addFolder(path: string): FakeNode;
   addFile(path: string, content?: Buffer, modified?: string): FakeNode;

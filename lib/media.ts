@@ -1,36 +1,30 @@
 import type { ArchiveFolderKey } from "@/lib/config";
 import type { DropboxEntry } from "@/lib/dropbox";
 import {
+  AUDIO_EXTENSIONS,
+  DOCUMENT_EXTENSIONS,
+  IMAGE_EXTENSIONS,
   MEDIA_KINDS,
   SORT_KEYS,
+  VIDEO_EXTENSIONS,
+  extensionOfName,
   isMediaKind,
   isSortKey,
+  mediaKindFromName,
   type MediaItem,
   type MediaKind,
   type SortKey,
 } from "@/lib/shared";
 
-export { MEDIA_KINDS, SORT_KEYS, isMediaKind, isSortKey };
+export { AUDIO_EXTENSIONS, DOCUMENT_EXTENSIONS, IMAGE_EXTENSIONS, MEDIA_KINDS, SORT_KEYS, VIDEO_EXTENSIONS, isMediaKind, isSortKey };
 export type { MediaItem, MediaKind, SortKey };
 
-export const IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "avif", "tif", "tiff", "bmp"];
-export const VIDEO_EXTENSIONS = ["mp4", "mov", "m4v", "webm", "mkv", "ogv"];
-export const AUDIO_EXTENSIONS = ["mp3", "wav", "m4a", "aac", "ogg", "oga", "flac", "opus", "aiff", "aif"];
-export const DOCUMENT_EXTENSIONS = ["pdf", "md", "markdown", "json", "txt", "rtf", "doc", "docx"];
-
 export function extensionOf(name: string): string {
-  const index = name.lastIndexOf(".");
-  if (index <= 0 || index === name.length - 1) return "";
-  return name.slice(index + 1).toLowerCase();
+  return extensionOfName(name);
 }
 
 export function mediaKindForName(name: string): MediaKind | null {
-  const ext = extensionOf(name);
-  if (IMAGE_EXTENSIONS.includes(ext)) return "image";
-  if (VIDEO_EXTENSIONS.includes(ext)) return "video";
-  if (AUDIO_EXTENSIONS.includes(ext)) return "audio";
-  if (DOCUMENT_EXTENSIONS.includes(ext)) return "document";
-  return null;
+  return mediaKindFromName(name);
 }
 
 export function toMediaItem(entry: DropboxEntry, folder: ArchiveFolderKey | null): MediaItem | null {

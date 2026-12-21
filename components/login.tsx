@@ -38,7 +38,8 @@ export function Login() {
           <em>as it unfolds.</em>
         </h1>
         <p className="gate-copy">
-          A home for the little moments, the big milestones, and everything in between.
+          A quiet reading room for the photographs, films, sounds and memories of a childhood — kept privately
+          in the family Dropbox.
         </p>
         <form onSubmit={submit}>
           <label className="field-label" htmlFor="family-password">
@@ -47,6 +48,7 @@ export function Login() {
           <input
             id="family-password"
             name="password"
+            className="input"
             type={reveal ? "text" : "password"}
             autoComplete="current-password"
             value={password}
@@ -56,7 +58,7 @@ export function Login() {
             aria-describedby={error ? "login-error" : undefined}
             aria-invalid={error ? true : undefined}
           />
-          <label className="checkline" style={{ marginTop: 10 }}>
+          <label className="checkline" style={{ marginTop: 8 }}>
             <input type="checkbox" checked={reveal} onChange={(event) => setReveal(event.target.checked)} />
             Show phrase
           </label>
@@ -65,7 +67,7 @@ export function Login() {
               {error}
             </p>
           ) : null}
-          <button className="gate-submit" type="submit" disabled={busy || password.length === 0}>
+          <button className="button block" type="submit" disabled={busy || password.length === 0} style={{ marginTop: 14 }}>
             <span>{busy ? "Opening your archive…" : "Enter the archive"}</span>
             <span aria-hidden="true">↗</span>
           </button>
