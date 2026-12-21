@@ -1,6 +1,7 @@
 import { Dropbox, DropboxAuth, DropboxResponseError } from "dropbox";
 import type { files } from "dropbox";
 import { dropboxCredentials } from "@/lib/config";
+import type { ThumbnailSize } from "@/lib/shared";
 
 /**
  * Server-only Dropbox boundary.
@@ -94,6 +95,7 @@ export function resetDropboxClient() {
   cachedClient = null;
   cachedAuthFingerprint = "";
   metadataCache.clear();
+  thumbnailCache.clear();
   healthCache = null;
 }
 
@@ -246,6 +248,69 @@ export async function getFileMetadata(path: string): Promise<DropboxEntry | null
   } catch (error) {
     if (isPathNotFound(error)) return null;
     throw new DropboxUnavailableError(describeDropboxError(error), error);
+  }
+}
+
+/** Whether a folder is present, missing, or temporarily unreadable. */
+export type FolderPresence = "present" | "missing" | "error";
+
+export async function getFolderPresence(path: string): Promise<FolderPresence> {
+  try {
+    const entry = await getFileMetadata(path);
+    if (!entry) return "missing";
+    return entry.tag === "folder" ? "present" : "error";
+  } catch {
+    return "error";
+  }
+}
+
+export type ThumbnailResult = { data: Buffer; contentType: string };
+
+const THUMBNAIL_TTL_MS = 10 * 60 * 1000;
+const THUMBNAIL_CACHE_MAX = 160;
+type ThumbnailCacheEntry = { expires: number; data: Buffer; contentType: string };
+const thumbnailCache = new Map<string, ThumbnailCacheEntry>();
+
+function rememberThumbnail(key: string, value: ThumbnailCacheEntry) {
+  if (thumbnailCache.size >= THUMBNAIL_CACHE_MAX) {
+    const oldest = thumbnailCache.keys().next().value;
+    if (oldest) thumbnailCache.delete(oldest);
+  }
+  thumbnailCache.set(key, value);
+}
+
+/**
+ * Dropbox-generated thumbnail. Bounded in-process cache, private to the server.
+ * Returns null when a file simply has no preview (unsupported type, too large),
+ * so callers can fall back without treating it as an archive failure.
+ */
+export async function getThumbnail(path: string, size: ThumbnailSize = "w480h320"): Promise<ThumbnailResult | null> {
+  const key = `${size}:${path.toLowerCase()}`;
+  const cached = thumbnailCache.get(key);
+  if (cached && cached.expires > Date.now()) return { data: cached.data, contentType: cached.contentType };
+
+  const dbx = getDropboxClient();
+  try {
+    const response = await dbx.filesGetThumbnailV2({
+      resource: { ".tag": "path", path },
+      format: { ".tag": "jpeg" },
+      size: { ".tag": size },
+      mode: { ".tag": "bestfit" },
+      exclude_media_info: true,
+    });
+    const result = response.result as { fileBinary?: Buffer; fileBlob?: Blob };
+    const binary = result.fileBinary;
+    if (!binary || binary.length === 0) return null;
+    const contentType = response.headers.get("content-type") ?? "image/jpeg";
+    const value = { expires: Date.now() + THUMBNAIL_TTL_MS, data: binary, contentType };
+    rememberThumbnail(key, value);
+    return { data: binary, contentType };
+  } catch (error) {
+    if (isPathNotFound(error)) return null;
+    if (error instanceof DropboxResponseError && (error.status === 401 || error.status === 429 || error.status >= 500)) {
+      throw new DropboxUnavailableError(describeDropboxError(error), error);
+    }
+    return null;
   }
 }
 

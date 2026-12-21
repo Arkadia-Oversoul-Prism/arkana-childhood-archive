@@ -316,6 +316,28 @@ export function createFakeDropbox(options = {}) {
         return storeUpload(args.commit.path, content, args.commit.mode, args.commit.autorename);
       }
 
+      case "files/get_thumbnail_v2": {
+        const resourcePath = args.resource?.path ?? args.path;
+        const node = nodes.get(lower(resourcePath ?? ""));
+        if (!node || !node.isFile) return notFound();
+        const content = node.content ?? Buffer.alloc(0);
+        const isJpeg = content.length > 3 && content[0] === 0xff && content[1] === 0xd8;
+        const thumbnail = isJpeg
+          ? content
+          : Buffer.concat([
+              Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]),
+              Buffer.from(`thumbnail:${node.name}`, "utf8"),
+              Buffer.from([0xff, 0xd9]),
+            ]);
+        return new Response(thumbnail, {
+          status: 200,
+          headers: {
+            "content-type": "image/jpeg",
+            "dropbox-api-result": JSON.stringify({ metadata: entryFor(node) }),
+          },
+        });
+      }
+
       case "files/download": {
         const node = nodes.get(lower(args.path));
         if (!node || !node.isFile) return notFound();

@@ -1,13 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
+import { useArchive } from "@/components/archive-context";
 import { UploadIcon } from "@/components/icons";
-import {
-  UPLOAD_FOLDER_META,
-  formatBytes,
-  type MediaItem,
-  type UploadFolderKey,
-} from "@/lib/shared";
+import { UPLOAD_FOLDER_META, formatBytes, type UploadFolderKey } from "@/lib/shared";
 
 type QueueStatus = "waiting" | "uploading" | "done" | "error";
 
@@ -18,10 +15,6 @@ type QueueItem = {
   progress: number;
   message?: string;
   storedName?: string;
-};
-
-type Props = {
-  onUploaded: (item: MediaItem) => void;
 };
 
 const META = Object.fromEntries(UPLOAD_FOLDER_META.map((entry) => [entry.key, entry])) as Record<
@@ -37,8 +30,7 @@ function extensionOf(name: string): string {
 function acceptsFile(folder: UploadFolderKey, file: File): string | null {
   const meta = META[folder];
   const allowed = meta.accept.split(",").map((value) => value.replace(".", "").toLowerCase());
-  const extension = extensionOf(file.name);
-  if (!allowed.includes(extension)) {
+  if (!allowed.includes(extensionOf(file.name))) {
     return `${meta.label} must be one of: ${allowed.join(", ")}.`;
   }
   if (file.size > meta.maxMegabytes * 1024 * 1024) {
@@ -48,12 +40,15 @@ function acceptsFile(folder: UploadFolderKey, file: File): string | null {
   return null;
 }
 
-export function Uploader({ onUploaded }: Props) {
+export function UploadView() {
+  const { refresh } = useArchive();
   const [folder, setFolder] = useState<UploadFolderKey>("photographs");
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const meta = META[folder];
 
   function patch(id: string, update: Partial<QueueItem>) {
     setQueue((previous) => previous.map((item) => (item.id === id ? { ...item, ...update } : item)));
@@ -85,7 +80,7 @@ export function Uploader({ onUploaded }: Props) {
         }
       };
       xhr.onload = () => {
-        let data: { item?: MediaItem; error?: string } = {};
+        let data: { item?: { name: string }; error?: string } = {};
         try {
           data = JSON.parse(xhr.responseText);
         } catch {
@@ -93,7 +88,6 @@ export function Uploader({ onUploaded }: Props) {
         }
         if (xhr.status >= 200 && xhr.status < 300 && data.item) {
           patch(item.id, { status: "done", progress: 100, storedName: data.item.name });
-          onUploaded(data.item);
         } else {
           patch(item.id, { status: "error", message: data.error ?? "The upload did not finish." });
         }
@@ -115,40 +109,43 @@ export function Uploader({ onUploaded }: Props) {
       await uploadOne(item);
     }
     setBusy(false);
+    await refresh();
   }
 
   const waiting = queue.filter((item) => item.status === "waiting").length;
-  const meta = META[folder];
+  const completed = queue.filter((item) => item.status === "done").length;
 
   return (
     <section className="section" aria-labelledby="upload-heading">
-      <div className="section-head">
+      <div className="page-head">
         <div>
           <p className="eyebrow">Add to the archive</p>
-          <h2 id="upload-heading">Bring a memory in</h2>
+          <h2 className="h2" id="upload-heading">Bring a memory in</h2>
         </div>
         <span className="section-note">Stored in Dropbox · originals kept</span>
       </div>
 
       <div className="upload-panel">
-        <div className="filter-row" role="group" aria-label="Destination folder">
-          {UPLOAD_FOLDER_META.map((entry) => (
-            <button
-              key={entry.key}
-              type="button"
-              className="chip"
-              aria-pressed={folder === entry.key}
-              onClick={() => setFolder(entry.key)}
-              disabled={busy}
-            >
-              {entry.label}
-            </button>
-          ))}
+        <div>
+          <p className="section-note" style={{ marginBottom: 8 }}>Where should it live?</p>
+          <div className="chip-row" role="group" aria-label="Destination folder">
+            {UPLOAD_FOLDER_META.map((entry) => (
+              <button
+                key={entry.key}
+                type="button"
+                className="chip"
+                aria-pressed={folder === entry.key}
+                onClick={() => setFolder(entry.key)}
+                disabled={busy}
+              >
+                {entry.label}
+              </button>
+            ))}
+          </div>
+          <p className="section-note" style={{ margin: "12px 0 0", lineHeight: 1.7 }}>
+            {meta.description} Up to {meta.maxMegabytes} MB per file.
+          </p>
         </div>
-
-        <p className="section-note" style={{ margin: "10px 0 18px" }}>
-          {meta.description} Up to {meta.maxMegabytes} MB per file.
-        </p>
 
         <div
           className={dragging ? "dropzone is-over" : "dropzone"}
@@ -203,12 +200,20 @@ export function Uploader({ onUploaded }: Props) {
                     </span>
                   </div>
                   {item.status === "uploading" ? (
-                    <div className="progress" role="progressbar" aria-valuenow={item.progress} aria-valuemin={0} aria-valuemax={100}>
+                    <div
+                      className="progress"
+                      role="progressbar"
+                      aria-valuenow={item.progress}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                    >
                       <i style={{ width: `${item.progress}%` }} />
                     </div>
                   ) : null}
                   {item.status === "done" && item.storedName && item.storedName !== item.file.name ? (
-                    <p className="queue-note">Dropbox kept the original name in use and saved this as “{item.storedName}”.</p>
+                    <p className="queue-note">
+                      Dropbox kept the original name in use and saved this as “{item.storedName}”.
+                    </p>
                   ) : null}
                   {item.status === "error" && item.message ? <p className="queue-note">{item.message}</p> : null}
                 </div>
@@ -226,9 +231,22 @@ export function Uploader({ onUploaded }: Props) {
               >
                 Clear finished
               </button>
+              {completed > 0 ? (
+                <Link href="/gallery" className="text-link">
+                  View in the gallery
+                </Link>
+              ) : null}
             </div>
           </>
         ) : null}
+      </div>
+
+      <div className="notice" style={{ marginTop: 22 }}>
+        <strong>Safe by design.</strong>
+        <p>
+          Filenames, extensions, folders and sizes are validated on the server before a byte is stored. Uploads use
+          Dropbox&apos;s add-and-autorename behaviour, so an existing original is never replaced.
+        </p>
       </div>
     </section>
   );
